@@ -23,6 +23,9 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .sym{font-family:"Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif;font-weight:400}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<script>
+window.onerror=function(m,u,l){var e=document.getElementById('msg');if(e)e.innerHTML='<span>エラーが出ました<small>'+String(m).replace(/</g,'&lt;')+'（'+l+'行目）</small></span>';};
+</script>
 </head>
 <body>
 
@@ -54,7 +57,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .sq.sel .pc{transform:translateY(-5px)}
 .land .pc{animation:pop .25s}
 @keyframes pop{from{transform:scale(1.3)}}
-.cover{position:absolute;inset:0;border-radius:22px;background:rgba(16,22,52,.72);display:grid;place-items:center;align-content:center;gap:12px;text-align:center;padding:16px;z-index:5}
+.cover{position:absolute;top:0;right:0;bottom:0;left:0;border-radius:22px;background:rgba(16,22,52,.72);display:grid;place-items:center;align-content:center;gap:12px;text-align:center;padding:16px;z-index:5}
 .cover[hidden]{display:none}
 .cover h2{font-size:clamp(28px,6vw,44px)}
 .cover p{margin:0;font-size:17px}
@@ -89,6 +92,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
  .side>.row .big{width:100%}
 }
 @media(max-width:560px){.side{grid-template-columns:minmax(0,1fr)}.frame{max-width:100%}}
+@supports not (aspect-ratio:1/1){.pc{height:80%}.row>*{margin:0 8px 8px 0}}
 </style>
 <header class="top">
  <h1>5×5 ミニチェス<small>赤と青、4たい4。キングを取ったら勝ち！</small></h1>
@@ -134,7 +138,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 <div class="toast" id="toast"></div>
 
 <style>
-.modal{position:fixed;inset:0;background:rgba(10,14,34,.75);display:grid;place-items:center;padding:16px;z-index:30}
+.modal{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(10,14,34,.75);display:grid;place-items:center;padding:16px;z-index:30}
 .modal[hidden]{display:none}
 .sheet{background:var(--soft);color:var(--ink);border-radius:22px;max-width:760px;width:100%;max-height:90vh;overflow:auto;padding:22px 20px}
 .sheet h2{font-size:30px;margin-bottom:12px}
@@ -156,6 +160,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .res .crown{width:96px;height:96px;border-radius:50%;display:grid;place-items:center;font-size:56px;color:#fff}
 .res h2{font-size:clamp(30px,7vw,46px);margin:0}
 .res p{margin:0;font-size:18px}
+@supports not (aspect-ratio:1/1){.dg span{height:32px}#setup span{height:42px}}
 </style>
 <div class="modal" id="rules" hidden role="dialog" aria-modal="true" aria-labelledby="rulesT">
  <div class="sheet">
@@ -337,8 +342,11 @@ function render(landed){
  const rm=$('result');
  if(S.phase==='over'&&!S.over.seen){$('resC').style.background=COL[S.over.w];$('resT').textContent=`${NAME[S.over.w]}チームの 勝ち！`;
   $('resP').textContent=S.over.why+(S.mode==='cpu'?(S.over.w==='r'?' やったね！':' つぎは 勝てるかな？'):'');rm.hidden=false}
- paintClocks();
+ paintClocks();fit();
 }
+const noAR=!(window.CSS&&CSS.supports&&CSS.supports('aspect-ratio','1/1'));
+function fit(){if(!noAR)return;const w=$('board').clientWidth/5+'px';document.querySelectorAll('.sq').forEach(e=>{e.style.height=w})}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));
 
 $('board').addEventListener('click',e=>{
  const sq=e.target.closest('.sq');if(!sq||(S.phase!=='play'&&S.phase!=='tb')||isCpuTurn())return;
@@ -367,8 +375,9 @@ $('cards').innerHTML=['K','R','B','N'].map(t=>{
 $('setup').innerHTML=fresh().b.map((p,i)=>p?sq(i,'p'+p.s+' sym',T[p.t].g):sq(i,i===C3?'c3':'',i===C3?'<small style="color:#a65a00;font-weight:800">C3</small>':'')).join('');
 
 const start=d=>{S=d&&d.b?d:fresh();if(S.phase==='play'||S.phase==='tb')maybeCpu();render();setInterval(tick,250)};
-window.claude?.hot?.snapshot?.(()=>S);
-window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+const hot=window.claude&&window.claude.hot;
+if(hot&&hot.snapshot)hot.snapshot(()=>S);
+if(hot&&hot.ready)hot.ready(start);else start((hot&&hot.data)||{});
 }
 </script>
 </body>
