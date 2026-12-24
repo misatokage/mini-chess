@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ミニチェス">
 <title>5×5 ミニチェス</title>
-<meta name="claude:search" content="5×5の盤で赤チームと青チームが4つずつのコマで戦う、小学生向けのかんたんチェスゲーム。キングを取るか、決着戦でキングを中央のC3に入れたら勝ち。AI対戦と2人対戦、7分の試合時間と1ターン30秒のタイマー、ルール説明画面がある。">
+<meta name="claude:search" content="5×5の盤で赤チームと青チームが4つずつのコマで戦う、小学生向けのかんたんチェスゲーム。キングを取るか、決着戦でキングを中央のC3に入れたら勝ち。AI対戦（かんたん・さいきょうの2段階）と2人対戦、7分の試合時間と1ターン30秒のタイマー、ルール説明画面がある。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
 <style>
@@ -121,8 +121,9 @@ window.onerror=function(m,u,l){var e=document.getElementById('msg');if(e)e.inner
   <div>
    <div class="lbl">だれと あそぶ？</div>
    <div class="row" id="modes">
-    <button class="chip" data-m="cpu">AIと たいせん</button>
-    <button class="chip" data-m="pvp">2人で たいせん</button>
+    <button class="chip" data-m="cpu">AI かんたん</button>
+    <button class="chip" data-m="cpu2">AI さいきょう</button>
+    <button class="chip" data-m="pvp">2人で</button>
    </div>
   </div>
   <div>
@@ -185,6 +186,8 @@ window.onerror=function(m,u,l){var e=document.getElementById('msg');if(e)e.inner
    <li>あいての キングを取っても 勝ち。</li>
    <li>1チーム <b>3ターン</b>まで。きまらなければ、キングが C3に 近いほうが 勝ち（ななめも 1歩。ほかのコマは 気にしない）。同じなら 後攻の <b>青の勝ち</b>。</li>
   </ul>
+  <h3>AIの つよさ</h3>
+  <ul><li><b>AI かんたん</b>：ときどき ミスをする。はじめての人むけ。</li><li><b>AI さいきょう</b>：何手も 先まで 読んで、いちばん いい手を さがす。とても つよいよ！</li></ul>
   <h3>タイマー</h3>
   <ul><li>30秒タイマーが ONのとき、30秒 うごかさないと 自動で パスになるよ。</li></ul>
   <p style="text-align:center;margin-top:20px"><button class="big" id="rulesClose">わかった！</button></p>
@@ -232,7 +235,7 @@ function gen(b,i){
 function all(b,s){const m=[];b.forEach((p,i)=>{if(p&&p.s===s)gen(b,i).forEach(j=>m.push([i,j]))});return m}
 const kingAt=(b,s)=>b.findIndex(p=>p&&p.s===s&&p.t==='K');
 const threatened=(b,s)=>{const k=kingAt(b,s);return k>=0&&all(b,oth(s)).some(m=>m[1]===k)};
-const isCpuTurn=()=>S.mode==='cpu'&&S.turn==='b'&&(S.phase==='play'||S.phase==='tb');
+const isCpuTurn=()=>S.mode!=='pvp'&&S.turn==='b'&&(S.phase==='play'||S.phase==='tb');
 
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),2200)}
 
@@ -267,7 +270,7 @@ function doMove(i,j){
 function pass(why,n){const m=S.turn;toast(`${NAME[m]}：${why}`);sel=null;S.last=null;endTurn(m,n);render()}
 function maybeCpu(){
  clearTimeout(cpuT);if(!isCpuTurn())return;
- cpuT=setTimeout(()=>{if(!isCpuTurn())return;const m=cpuMove();if(m)doMove(m[0],m[1])},800);
+ cpuT=setTimeout(()=>{if(!isCpuTurn())return;const m=S.mode==='cpu2'?strongMove():cpuMove();if(m)doMove(m[0],m[1])},S.mode==='cpu2'?300:800);
 }
 function cpuMove(){
  const b=S.b,s=S.turn,o=oth(s),ms=all(b,s),tb=S.phase==='tb';
@@ -286,6 +289,117 @@ function cpuMove(){
   if(v>best){best=v;pick=[i,j]}
  }
  return pick;
+}
+
+// ---- さいきょうAI：先読み（αβ探索・反復深化・置換表・静止探索） ----
+const KIND={K:1,R:2,B:3,N:4},PV=[0,0,500,330,320],WIN=100000;
+const JK=[],JN=[],RR=[],RB=[];
+for(let i=0;i<25;i++){
+ const r=i/5|0,c=i%5,f=(L,d)=>{const rr=r+d[0],cc=c+d[1];if(rr>=0&&rr<5&&cc>=0&&cc<5)L.push(rr*5+cc)};
+ JK[i]=[];KD.forEach(d=>f(JK[i],d));JN[i]=[];ND.forEach(d=>f(JN[i],d));
+ const rays=D=>D.map(d=>{const L=[];for(let k=1;k<5;k++){const rr=r+d[0]*k,cc=c+d[1]*k;if(rr<0||rr>4||cc<0||cc>4)break;L.push(rr*5+cc)}return L}).filter(L=>L.length);
+ RR[i]=rays(RD);RB[i]=rays(BD);
+}
+function gm(b,s){
+ const out=[];
+ for(let i=0;i<25;i++){
+  const p=b[i]*s;if(p<=0)continue;
+  if(p===1||p===4){const L=p===1?JK[i]:JN[i];for(let k=0;k<L.length;k++){const j=L[k];if(b[j]*s<=0)out.push(i*25+j)}}
+  else{const R=p===2?RR[i]:RB[i];for(let x=0;x<R.length;x++){const ray=R[x];for(let k=0;k<ray.length;k++){const j=ray[k];if(b[j]*s>0)break;out.push(i*25+j);if(b[j])break}}}
+ }
+ return out;
+}
+const Z=[],TZ=[];{let x=2463534242;const rnd=()=>{x^=x<<13;x^=x>>>17;x^=x<<5;return x>>>0};for(let i=0;i<25*9;i++)Z.push(rnd());for(let i=0;i<20;i++)TZ.push(rnd())}
+function hk(b,s,tb,cr,cb){let h=s>0?0x9e3779b1:0;for(let i=0;i<25;i++)if(b[i])h^=Z[i*9+b[i]+4];if(tb)h^=TZ[1+cr*4+cb];return h>>>0}
+const kpos=(b,v)=>b.indexOf(v);
+let nodes=0,deadline=0,stop=false,TT=new Map(),KW=10;
+function ev(b,s){
+ let v=0;
+ for(let i=0;i<25;i++){const p=b[i];if(!p||p===1||p===-1)continue;const a=p>0?p:-p;v+=(p>0?1:-1)*(PV[a]+(2-dist(i))*6)}
+ v+=KW*(dist(kpos(b,-1))-dist(kpos(b,1)));
+ v+=4*(gm(b,1).length-gm(b,-1).length);
+ return v*s;
+}
+function onlyK(b){for(let i=0;i<25;i++){const p=b[i];if(p&&p!==1&&p!==-1)return false}return true}
+// s がうごいた直後。つぎの手番(-s)から見た点を返す
+function after(b,s,d,a,be,tb,cr,cb,ply){
+ if(!tb&&onlyK(b)){tb=true;cr=0;cb=0;const k=b[12];if(k===1||k===-1)return k===-s?WIN-ply-1:-(WIN-ply-1)}
+ if(tb){if(s>0)cr++;else cb++;if(cr>=3&&cb>=3){const w=dist(kpos(b,1))<dist(kpos(b,-1))?1:-1;return w===-s?WIN-ply-1:-(WIN-ply-1)}}
+ return srch(b,-s,d-1,-be,-a,tb,cr,cb,ply+1);
+}
+function srch(b,s,d,a,be,tb,cr,cb,ply){
+ if((++nodes&1023)===0&&Date.now()>deadline)stop=true;
+ if(stop)return 0;
+ if(d<=0)return tb?ev(b,s):qs(b,s,a,be,ply,6);
+ const key=hk(b,s,tb,cr,cb),e=TT.get(key);let ttm=-1;
+ if(e){ttm=e.m;if(e.d>=d){if(e.f===0)return e.v;if(e.f===1&&e.v>=be)return e.v;if(e.f===2&&e.v<=a)return e.v}}
+ const ms=gm(b,s);
+ if(!ms.length)return -after(b,s,d,a,be,tb,cr,cb,ply);
+ const sc=ms.map(m=>{const i=m/25|0,j=m%25,q=b[j];if(m===ttm)return 1e7;if(q===-s)return 1e8;if(tb&&b[i]===s&&j===12)return 1e8;return q?1000*(q<0?-q:q)-(b[i]*s):0});
+ const ord=ms.map((m,k)=>k).sort((x,y)=>sc[y]-sc[x]);
+ let best=-Infinity,bm=-1;const a0=a;
+ for(let k=0;k<ord.length;k++){
+  const m=ms[ord[k]],i=m/25|0,j=m%25,p=b[i],q=b[j];
+  if(q===-s)return WIN-ply;
+  if(tb&&p===s&&j===12)return WIN-ply;
+  b[j]=p;b[i]=0;
+  const v=-after(b,s,d,a,be,tb,cr,cb,ply);
+  b[i]=p;b[j]=q;
+  if(stop)return 0;
+  if(v>best){best=v;bm=m}
+  if(v>a)a=v;
+  if(a>=be)break;
+ }
+ if(TT.size>150000)TT.clear();
+ TT.set(key,{d,v:best,m:bm,f:best<=a0?2:best>=be?1:0});
+ return best;
+}
+function qs(b,s,a,be,ply,qd){
+ if((++nodes&1023)===0&&Date.now()>deadline)stop=true;
+ if(stop)return 0;
+ const ms=gm(b,s),caps=[];
+ for(let k=0;k<ms.length;k++){const m=ms[k],q=b[m%25];if(q===-s)return WIN-ply;if(q)caps.push(m)}
+ const sp=ev(b,s);
+ if(sp>=be||qd<=0)return sp;
+ if(sp>a)a=sp;
+ caps.sort((x,y)=>Math.abs(b[y%25])*10-Math.abs(b[y/25|0])-(Math.abs(b[x%25])*10-Math.abs(b[x/25|0])));
+ for(let k=0;k<caps.length;k++){
+  const m=caps[k],i=m/25|0,j=m%25,p=b[i],q=b[j];
+  b[j]=p;b[i]=0;
+  const v=onlyK(b)?-ev(b,-s):-qs(b,-s,-be,-a,ply+1,qd-1);
+  b[i]=p;b[j]=q;
+  if(stop)return 0;
+  if(v>=be)return v;
+  if(v>a)a=v;
+ }
+ return a;
+}
+function strongMove(budget){
+ const b=S.b.map(p=>p?(p.s==='r'?1:-1)*KIND[p.t]:0),s=S.turn==='r'?1:-1,tb=S.phase==='tb';
+ const cr=tb?S.tb.r:0,cb=tb?S.tb.b:0;
+ const rem=S.phase==='play'?GAME-(Date.now()-S.clock0):0;
+ KW=tb?60:10+50*Math.max(0,1-rem/180000);
+ const ms=gm(b,s);if(!ms.length)return null;
+ nodes=0;stop=false;TT=new Map();deadline=Date.now()+(budget||1200);
+ let bestM=ms[0],bestV=-Infinity,order=ms.slice(),depth=0;
+ for(let d=1;d<=40;d++){
+  let a=-Infinity,cur=-1;const vals=[];
+  for(let k=0;k<order.length;k++){
+   const m=order[k],i=m/25|0,j=m%25,p=b[i],q=b[j];let v;
+   if(q===-s||(tb&&p===s&&j===12))v=WIN;
+   else{b[j]=p;b[i]=0;v=-after(b,s,d,-Infinity,a===-Infinity?Infinity:-a+1,tb,cr,cb,0);b[i]=p;b[j]=q}
+   if(stop)break;
+   v+=Math.random()*2;vals.push([m,v]);
+   if(v>a){a=v;cur=m}
+  }
+  if(stop&&d>1)break;
+  if(cur>=0){bestM=cur;bestV=a;depth=d}
+  vals.sort((x,y)=>y[1]-x[1]);order=vals.map(x=>x[0]).concat(order.filter(m=>!vals.some(x=>x[0]===m)));
+  if(Math.abs(bestV)>WIN-100||stop)break;
+  if(tb&&d>=8)break;
+ }
+ strongMove.info={depth,nodes,v:Math.round(bestV)};
+ return [bestM/25|0,bestM%25];
 }
 
 const fmt=ms=>{const s=Math.ceil(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
@@ -329,7 +443,7 @@ function render(landed){
  if(S.phase==='over'){dot=COL[S.over.w];t=`${NAME[S.over.w]}チームの 勝ち！`;sub=S.over.why}
  else if(S.phase==='ready'){t='スタートを おしてね';sub='赤チームが 先こう だよ。'}
  else{
-  t=isCpuTurn()?'AIが かんがえ中…':`${NAME[S.turn]}チームの ばん`;
+  t=isCpuTurn()?(S.mode==='cpu2'?'さいきょうAIが 先を 読んでいる…':'AIが かんがえ中…'):`${NAME[S.turn]}チームの ばん`;
   if(danger[S.turn])sub=`${NAME[S.turn]}の キングが ねらわれてるよ！`;
   else if(S.phase==='tb'&&!isCpuTurn())sub='キングを ★C3に 入れたら 勝ち！';
   else if(!isCpuTurn())sub=sel!=null?'みどりの点か 赤いマスを タッチ！':'うごかしたい コマを タッチ！';
@@ -341,7 +455,7 @@ function render(landed){
  document.querySelectorAll('#tmr .chip').forEach(x=>x.setAttribute('aria-pressed',(x.dataset.t==='1')===S.timerOn));
  const rm=$('result');
  if(S.phase==='over'&&!S.over.seen){$('resC').style.background=COL[S.over.w];$('resT').textContent=`${NAME[S.over.w]}チームの 勝ち！`;
-  $('resP').textContent=S.over.why+(S.mode==='cpu'?(S.over.w==='r'?' やったね！':' つぎは 勝てるかな？'):'');rm.hidden=false}
+  $('resP').textContent=S.over.why+(S.mode!=='pvp'?(S.over.w==='r'?' やったね！':' つぎは 勝てるかな？'):'');rm.hidden=false}
  paintClocks();fit();
 }
 const noAR=!(window.CSS&&CSS.supports&&CSS.supports('aspect-ratio','1/1'));
